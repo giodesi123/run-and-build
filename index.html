@@ -106,6 +106,25 @@ h2{margin:0 0 10px;font-size:34px;font-weight:900;letter-spacing:1px;text-transf
 .shopBtn.locked{opacity:.48;filter:saturate(.45)}
 #shopMsg{font-size:13px;font-weight:900;color:#d64500;min-height:18px;margin-bottom:6px}
 .bankGain{background:linear-gradient(#fff3c4,#ffe082);color:#6e3f00;border-radius:14px;padding:8px 10px;font-weight:900;font-size:14px;margin:0 0 12px;box-shadow:0 3px 0 rgba(184,106,0,.25)}
+
+/* Combo Multiplier Bar */
+#comboWrap{position:absolute;left:12px;top:calc(env(safe-area-inset-top) + 72px);display:flex;flex-direction:column;gap:3px;pointer-events:none}
+#comboBadge{background:linear-gradient(#ffea79,#ff9d1c);color:#4a2600;font-weight:900;font-size:15px;padding:2px 10px;border-radius:12px;box-shadow:0 3px 0 #b36200;width:fit-content;letter-spacing:.5px;transition:transform .12s}
+#comboBadge.pop{transform:scale(1.28)}
+#comboBarBg{width:110px;height:7px;background:rgba(22,37,77,.28);border-radius:99px;overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.3)}
+#comboFill{width:0%;height:100%;background:linear-gradient(90deg,#ffea79,#ff4f3a);border-radius:99px;transition:width .08s linear}
+
+/* Magnet Active HUD */
+#magHUD{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 52px);transform:translateX(-50%);
+ background:linear-gradient(#4fe3ff,#1a8fe0);color:#fff;font-weight:900;font-size:13px;padding:4px 12px;border-radius:999px;
+ box-shadow:0 3px 0 #0b5a94;display:flex;align-items:center;gap:6px;animation:pulse .8s infinite;pointer-events:none}
+
+/* Daily Missions Panel */
+.missionBox{background:#eef5ff;border-radius:16px;padding:8px 10px;margin-bottom:10px;text-align:left}
+.missionTitle{font-size:11px;font-weight:900;color:#234485;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px;display:flex;justify-content:space-between}
+.mItem{font-size:12px;font-weight:700;line-height:1.25;display:flex;align-items:center;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #d5e4f7}
+.mItem:last-child{border-bottom:0}
+.mRew{font-size:11px;font-weight:900;color:#c07000;background:#fff2cb;padding:1px 6px;border-radius:8px}
 </style>
 </head>
 <body>
@@ -120,6 +139,11 @@ h2{margin:0 0 10px;font-size:34px;font-weight:900;letter-spacing:1px;text-transf
     </div>
   </div>
   <div id="coinBox" class="hidden"><span>💰</span><span id="cn">30</span></div>
+  <div id="comboWrap" class="hidden">
+    <div id="comboBadge">x1 COMBO</div>
+    <div id="comboBarBg"><div id="comboFill"></div></div>
+  </div>
+  <div id="magHUD" class="hidden">🧲 MAGNETE ATTIVO <span id="magTime">7.0s</span></div>
   <div id="pop"></div>
   <div id="msg"></div>
   <div id="dock" class="hidden">
@@ -136,6 +160,10 @@ h2{margin:0 0 10px;font-size:34px;font-weight:900;letter-spacing:1px;text-transf
         <button class="gArr" id="prevCar" aria-label="Auto precedente">◀</button>
         <div class="gInfo"><b id="carName">Speedster Rosso</b><small id="carCount">1 / 8 sbloccate</small></div>
         <button class="gArr" id="nextCar" aria-label="Auto successiva">▶</button>
+      </div>
+      <div class="missionBox">
+        <div class="missionTitle"><span>🎯 Missioni Rapide</span><span>+50 💰 ciascuna</span></div>
+        <div id="missionList"></div>
       </div>
       <div id="shopMsg"></div>
       <button class="shopBtn" id="btnRoll">🎁 SBLOCCA AUTO CASUALE (100 💰)</button>
@@ -467,8 +495,101 @@ if(!owned.includes(curCar)) curCar=owned[0];
 let rolling=false;
 buildCarMesh(curCar);
 let lastMilestone=0, shieldT=0, shakeT=0, dyingT=0, flashMsgT=0, time=0;
-const P={x:0,tx:0,lane:1,y:0,vy:0,z:0,grounded:true,sliding:false,slideT:0,qSlide:false,hh:1.8,onRamp:false,phase:0};
-let chunks=[], obstacles=[], coinsL=[], bridges=[], ramps=[], genZ=0, evCount=0;
+let magnetT=0; // durata magnete attiva (secondi)
+const P={x:0,tx:0,lane:1,y:0,vy:0,z:0,grounded:true,sliding:false,slideT:0,qSlide:false,hh:1.8,onRamp:false,phase:0,rollAngle:0,spinT:0,squash:1};
+let chunks=[], obstacles=[], coinsL=[], bridges=[], ramps=[], magnets=[], genZ=0, evCount=0;
+
+/* Combo Multiplier System */
+let comboLvl=1, comboMeter=0, comboTimer=0; // Livelli 1, 2, 3, 5
+const COMBO_LVLS=[1,2,3,5];
+function addCombo(amount=0.35){
+  comboMeter=Math.min(1,comboMeter+amount);
+  comboTimer=4.0;
+  if(comboMeter>=1){
+    const idx=COMBO_LVLS.indexOf(comboLvl);
+    if(idx<COMBO_LVLS.length-1){
+      comboLvl=COMBO_LVLS[idx+1];
+      comboMeter=0.25;
+      sfx('speed'); say('COMBO x'+comboLvl+'!','#ffb830');
+      const b=$('comboBadge'); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+    }
+  }
+}
+function updateCombo(dt){
+  if(comboTimer>0){
+    comboTimer-=dt;
+    comboMeter=Math.max(0,comboMeter-(dt*0.18));
+    if(comboTimer<=0){
+      const idx=COMBO_LVLS.indexOf(comboLvl);
+      if(idx>0){ comboLvl=COMBO_LVLS[idx-1]; comboMeter=0.7; comboTimer=3.0; }
+      else { comboLvl=1; comboMeter=0; }
+    }
+  } else { comboMeter=0; comboLvl=1; }
+  $('comboBadge').textContent='x'+comboLvl+' COMBO';
+  $('comboFill').style.width=(comboMeter*100).toFixed(1)+'%';
+}
+
+/* Sistema 3 Missioni Rapide */
+const MISSION_TEMPLATES=[
+  {type:'bridge', goal:5, text:'Costruisci 5 Ponti'},
+  {type:'ramp', goal:3, text:'Fai 3 Salti con Rampa'},
+  {type:'coins', goal:40, text:'Raccogli 40 Monete in una corsa'},
+  {type:'meters', goal:450, text:'Raggiungi 450 Metri'},
+  {type:'smash', goal:2, text:'Sfonda 2 Barricate con Ariete'}
+];
+let missions=(()=>{
+  try{const m=JSON.parse(localStorage.getItem('costruttore_missions'));if(Array.isArray(m)&&m.length===3)return m;}catch{}
+  return [
+    {...MISSION_TEMPLATES[0], prog:0},
+    {...MISSION_TEMPLATES[1], prog:0},
+    {...MISSION_TEMPLATES[2], prog:0}
+  ];
+})();
+function saveMissions(){ localStorage.setItem('costruttore_missions',JSON.stringify(missions)); }
+function renderMissions(){
+  const list=$('missionList'); if(!list)return;
+  list.innerHTML=missions.map(m=>`
+    <div class="mItem">
+      <span>${m.text} <small>(${Math.min(m.prog,m.goal)}/${m.goal})</small></span>
+      <span class="mRew">+50 💰</span>
+    </div>
+  `).join('');
+}
+function checkMission(type,val=1,isAbsolute=false){
+  let changed=false;
+  for(let i=0;i<missions.length;i++){
+    const m=missions[i];
+    if(m.type===type){
+      const prev=m.prog;
+      m.prog=isAbsolute?Math.max(m.prog,val):(m.prog+val);
+      if(m.prog>=m.goal&&prev<m.goal){
+        bank+=50; saveGarage(); updateGarageUI();
+        sfx('coin'); sfx('bridge'); say('MISSIONE COMPLETATA! +50 💰','#ffd24a');
+        floatText('+50 💰 (Missione!)','#ffd24a');
+        // Genera nuova missione casuale
+        const avail=MISSION_TEMPLATES.filter(t=>!missions.some(x=>x.type===t.type));
+        const next=avail.length?pick(avail):pick(MISSION_TEMPLATES);
+        missions[i]={...next, prog:0};
+      }
+      changed=true;
+    }
+  }
+  if(changed){ saveMissions(); renderMissions(); }
+}
+
+/* Materiali Magnete 3D */
+const magRed=lam(0xff2244), magSilver=lam(0xd8e4f5), magGlow=new THREE.MeshBasicMaterial({color:0x4fe3ff});
+function makeMagnetMesh(){
+  const g=new THREE.Group();
+  // Ferro di cavallo a U
+  const bot=mesh(GEO.box,magRed,.9,.32,.32); bot.position.y=-.38; g.add(bot);
+  [-.34,.34].forEach(x=>{
+    const leg=mesh(GEO.box,magRed,.24,.75,.32); leg.position.set(x,.05,0); g.add(leg);
+    const tip=mesh(GEO.box,magSilver,.25,.28,.33,false); tip.position.set(x,.44,0); g.add(tip);
+    const tipGlow=mesh(GEO.box,magGlow,.26,.08,.34,false); tipGlow.position.set(x,.54,0); g.add(tipGlow);
+  });
+  return g;
+}
 
 /* materiali pista */
 const tileA=lam(0xf6f1e6), tileB=lam(0xdde8f6), skirtM=[0x6c8cff,0xff8fab,0x5fd6b0,0xffb54d].map(c=>lam(c));
@@ -493,7 +614,12 @@ const coneGeo=new THREE.CylinderGeometry(.05,.22,.78,10), torusGeo=new THREE.Tor
 
 function clearWorld(){
   for(const c of [...world.children]) world.remove(c);
-  chunks=[];obstacles=[];coinsL=[];bridges=[];ramps=[];
+  chunks=[];obstacles=[];coinsL=[];bridges=[];ramps=[];magnets=[];
+}
+
+function addMagnet(lane,z){
+  const m=makeMagnetMesh(); m.position.set(laneX(lane),1.1,z); world.add(m);
+  magnets.push({m,lane,x:laneX(lane),y:1.1,z,alive:true});
 }
 
 /* ---- generazione ---- */
@@ -636,6 +762,11 @@ function genEvent(){
     if(n<3) coinLine(lanes[2],ch.zTop-1.5,6);
   }
   if(full){ const cc=addChunk(9,[1,1,1]); coinLine(Math.floor(Math.random()*3),cc.zTop-1,6); }
+  // Possibilità di generare un power-up Magnete ogni tanto
+  if(!early && Math.random()<.24 && !magnets.some(mg=>mg.alive&&Math.abs(mg.z-genZ)<70)){
+    const magLane=Math.floor(Math.random()*3);
+    addMagnet(magLane, genZ+rnd(2,8));
+  }
 }
 function genMore(){ let n=0; while(genZ>P.z-240 && n++<14) genEvent(); }
 
@@ -666,9 +797,10 @@ function build(kind){
   if(state!=='play')return;
   if(coins<COST[kind]){sfx('deny');const b=$({bridge:'b1',ramp:'b2',shield:'b3'}[kind]);b.animate([{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'none'}],{duration:180});return;}
   if(kind==='shield'&&shieldT>0){return;}
-  spend(COST[kind]); built++;
+  spend(COST[kind]); built++; addCombo(0.25);
   const x=P.x, lx=laneX(P.lane);
   if(kind==='bridge'){
+    checkMission('bridge', 1);
     const z0=P.z+1.2, z1=z0-44, g=new THREE.Group();
     const deck=mesh(GEO.box,bridgeM,1.95,.25,44); deck.position.y=-.125; deck.material=bridgeM.clone(); deck.material.map=steelTex.clone(); deck.material.map.needsUpdate=true; deck.material.map.repeat.set(1,44/2.2);
     g.add(deck);
@@ -678,6 +810,7 @@ function build(kind){
     for(let i=0;i<5;i++)burst(lx+rnd(-.8,.8),.3,z0-2-i*3,0xffd24a,8,4,6,.18,.9);
     fireBeam(0x4fe3ff,14); addRing(lx,.1,z0-3,0xffd24a); sfx('bridge'); say('PONTE!','#ffe27a');
   }else if(kind==='ramp'){
+    checkMission('ramp', 1);
     const z0=P.z-2.2, sh=new THREE.Shape(); sh.moveTo(0,0);sh.lineTo(8,0);sh.lineTo(8,3);sh.lineTo(0,0);
     const geo=new THREE.ExtrudeGeometry(sh,{depth:2.1,bevelEnabled:false}); geo.translate(0,0,-1.05);
     const m=mesh(geo,rampM,1,1,1); m.rotation.y=Math.PI/2;
@@ -698,7 +831,7 @@ function build(kind){
 
 /* ================= HUD ================= */
 let hudScore=-1,hudCoin=-1;
-function score(){return Math.floor(dist)+bonus;}
+function score(){return Math.floor(dist * comboLvl)+bonus;}
 function updateHUD(force){
   const s=score(); if(s!==hudScore){hudScore=s;$('sc').textContent=s;$('mt').textContent=Math.floor(dist);$('bs').textContent=Math.max(best,s);}
   if(coins!==hudCoin||force){ hudCoin=coins;$('cn').textContent=coins;
@@ -719,6 +852,7 @@ function updateGarageUI(){
   const btn=$('btnRoll');
   btn.classList.toggle('locked',bank<ROLL_COST||rolling);
   btn.textContent=rolling?'🎲 ESTRAZIONE IN CORSO...':'🎁 SBLOCCA AUTO CASUALE ('+ROLL_COST+' 💰)';
+  renderMissions();
 }
 function cycleCar(dir){
   if(rolling||owned.length<2)return;
@@ -773,7 +907,7 @@ function openMenu(){
   pedestal.visible=true; shield.visible=false;
   P.x=P.tx=P.y=P.z=0; P.sliding=false; P.grounded=true;
   buildCarMesh(curCar);
-  for(const id of ['hud','coinBox','dock','pause','over'])$(id).classList.add('hidden');
+  for(const id of ['hud','coinBox','dock','pause','over','comboWrap','magHUD'])$(id).classList.add('hidden');
   $('menu').classList.remove('hidden'); $('shopMsg').textContent='';
   updateGarageUI();
 }
@@ -784,14 +918,16 @@ function startGame(){
   initAudio(); clearWorld();
   pedestal.visible=false;
   buildCarMesh(curCar);
-  Object.assign(P,{x:0,tx:0,lane:1,y:0,vy:0,z:0,grounded:true,sliding:false,slideT:0,qSlide:false,hh:1.4,onRamp:false,phase:0});
-  speed=BASE_SPD;dist=0;bonus=0;coins=30;collected=0;built=0;shieldT=0;lastMilestone=0;dyingT=0;hudScore=-1;emitFlashT=0;
+  Object.assign(P,{x:0,tx:0,lane:1,y:0,vy:0,z:0,grounded:true,sliding:false,slideT:0,qSlide:false,hh:1.4,onRamp:false,phase:0,rollAngle:0,spinT:0,squash:1});
+  speed=BASE_SPD;dist=0;bonus=0;coins=30;collected=0;built=0;shieldT=0;magnetT=0;lastMilestone=0;dyingT=0;hudScore=-1;emitFlashT=0;
+  comboLvl=1; comboMeter=0; comboTimer=0;
   shield.visible=false; hero.visible=true; rig.rotation.set(0,0,0);rig.position.set(0,0,0);rig.scale.set(1,1,1);hero.rotation.set(0,0,0);
   genZ=12; evCount=0; addChunk(44,[1,1,1]);
   coinLine(1,-12,8);
   genMore();
   for(const id of ['menu','over','pause'])$(id).classList.add('hidden');
-  for(const id of ['hud','coinBox','dock'])$(id).classList.remove('hidden');
+  for(const id of ['hud','coinBox','dock','comboWrap'])$(id).classList.remove('hidden');
+  $('magHUD').classList.add('hidden');
   state='play'; nextT=0; step=0; updateHUD(true); say('VIA!','#fff');
 }
 function die(kind){
@@ -826,6 +962,7 @@ function update(dt){
     P.z-=speed*dt;
     if(alive){
       dist=-P.z;
+      checkMission('meters', Math.floor(dist), true);
       const target=Math.min(MAX_SPD, BASE_SPD + dist*0.028);
       speed+=(target-speed)*Math.min(1,dt*2.4);
       const ms=Math.floor(dist/100); if(ms>lastMilestone){lastMilestone=ms;sfx('speed');say(ms*100+' m!','#fff');}
@@ -836,32 +973,80 @@ function update(dt){
     // fisica verticale
     const gh=groundH(P.x,P.z);
     if(P.grounded){
-      if(gh<P.y-.3){ P.grounded=false; if(P.onRamp){P.vy=LAUNCH;sfx('ramp');burst(P.x,P.y,P.z,0xffd24a,16,6,4,.2,.8);}else P.vy=0; P.onRamp=false; }
-      else { P.y=gh; P.onRamp=!!rampAt(Math.max(0,Math.min(2,Math.round(P.x/LW)+1)),P.z)&&gh>.05; }
+      if(gh<P.y-.3){
+        P.grounded=false;
+        if(P.onRamp){
+          P.vy=LAUNCH; sfx('ramp'); burst(P.x,P.y,P.z,0xffd24a,16,6,4,.2,.8);
+          // Acrobazia 360° da rampa!
+          P.spinT=0.75; P.rollAngle=0; addCombo(0.45);
+        } else P.vy=0;
+        P.onRamp=false;
+      } else {
+        P.y=gh; P.onRamp=!!rampAt(Math.max(0,Math.min(2,Math.round(P.x/LW)+1)),P.z)&&gh>.05;
+      }
     } else {
       const prev=P.y; P.vy-=G*dt; P.y+=P.vy*dt;
+      if(P.spinT>0){ P.spinT-=dt; P.rollAngle+=dt*Math.PI*2.8; }
       if(P.vy<=0 && gh>-Infinity && P.y<=gh && prev>=gh-.4){
-        P.y=gh;P.vy=0;P.grounded=true; burst(P.x,gh,P.z,0xffffff,5,2,2,.1,.35);
+        P.y=gh;P.vy=0;P.grounded=true; P.spinT=0; P.rollAngle=0;
+        P.squash=0.68; // schiacciamento elastico sospensioni all'atterraggio
+        // Fumo bianco dalle gomme
+        [-.65,.65].forEach(wx=>burst(P.x+wx,gh+.08,P.z+rnd(-.3,.3),0xffffff,6,3,1,.15,.38));
         if(P.qSlide){P.qSlide=false;P.sliding=true;P.slideT=.45;}
       }
       if(alive && P.y<-1.6 && gh===-Infinity) die('fall');
-      if(P.y<-1.6 && gh>-Infinity && P.y<gh-.6 && alive) { /* caduto lateralmente nel burrone */ die('fall'); }
+      if(P.y<-1.6 && gh>-Infinity && P.y<gh-.6 && alive) { die('fall'); }
     }
     if(alive){
+      updateCombo(dt);
       if(shieldT>0){shieldT-=dt; if(shieldT<=0)shield.visible=false;}
       $('b3').classList.toggle('active',shieldT>0); $('b3').style.setProperty('--p',Math.max(0,shieldT/SHIELD_T));
-      // monete
-      for(const c of coinsL){ if(!c.alive)continue;
-        if(Math.abs(c.z-P.z)<1.25&&Math.abs(c.x-P.x)<1.25&&c.y>P.y-.5&&c.y<P.y+P.hh+.4){
-          c.alive=false;world.remove(c.m);coins++;collected++;bumpCoin();sfx('coin');burst(c.x,c.y,c.z,0xffd24a,5,3,3,.12,.4);}
+
+      // Magnete Power-up Timer & Attrazione monete
+      if(magnetT>0){
+        magnetT-=dt;
+        $('magHUD').classList.remove('hidden');
+        $('magTime').textContent=magnetT.toFixed(1)+'s';
+        if(magnetT<=0) $('magHUD').classList.add('hidden');
       }
+
+      // Raccolta / Attrazione Monete
+      for(const c of coinsL){
+        if(!c.alive)continue;
+        if(magnetT>0 && c.z < P.z+6 && c.z > P.z-32){
+          // Attira verso l'auto con effetto scia
+          c.x += (P.x - c.x) * Math.min(1, dt * 11);
+          c.y += (P.y + 0.8 - c.y) * Math.min(1, dt * 11);
+          c.m.position.set(c.x, c.y, c.z);
+          if(Math.random()<.25) burst(c.x, c.y, c.z, 0xffea79, 1, 1, 0, .1, .2);
+        }
+        if(Math.abs(c.z-P.z)<1.25&&Math.abs(c.x-P.x)<1.25&&c.y>P.y-.5&&c.y<P.y+P.hh+.4){
+          c.alive=false;world.remove(c.m);coins++;collected++;bumpCoin();sfx('coin');
+          addCombo(0.08); checkMission('coins', 1);
+          burst(c.x,c.y,c.z,0xffd24a,5,3,3,.12,.4);
+        }
+      }
+
+      // Raccolta Magnete 3D
+      for(const mg of magnets){
+        if(!mg.alive)continue;
+        if(Math.abs(mg.z-P.z)<1.4 && Math.abs(mg.x-P.x)<1.3 && Math.abs(mg.y-P.y)<1.8){
+          mg.alive=false; world.remove(mg.m);
+          magnetT=7.0; sfx('speed'); sfx('shield'); addCombo(0.5);
+          burst(mg.x,mg.y,mg.z,0x4fe3ff,20,6,6,.22,.8);
+          addRing(mg.x,.1,mg.z,0x4fe3ff);
+          say('🧲 MAGNETE ATTIVO (7s)!','#4fe3ff');
+        }
+      }
+
       // ostacoli
       for(const o of obstacles){ if(!o.alive)continue;
         if(Math.abs(o.z-P.z)<o.d/2+.35 && Math.abs(o.x-P.x)<1.0+.35){
           const top=P.y+P.hh;
           if(top>o.y0 && P.y<o.y1){
-            if(shieldT>0){o.alive=false;world.remove(o.m);bonus+=50;sfx('smash');shakeT=.15;
-              burst(o.x,1.2,o.z,o.col,22,8,12,.22,.9);burst(o.x,1.5,o.z,0xffd24a,10,6,8,.14,.7);floatText('+50','#fff');}
+            if(shieldT>0){o.alive=false;world.remove(o.m);bonus+=50*comboLvl;sfx('smash');shakeT=.15;
+              addCombo(0.4); checkMission('smash', 1);
+              burst(o.x,1.2,o.z,o.col,22,8,12,.22,.9);burst(o.x,1.5,o.z,0xffd24a,10,6,8,.14,.7);floatText('+'+(50*comboLvl),'#fff');}
             else { die('hit'); break; }
           }
         }
@@ -873,12 +1058,14 @@ function update(dt){
     for(let i=chunks.length-1;i>=0;i--) if(chunks[i].zBot>lim){chunks[i].objs.forEach(o=>world.remove(o));chunks.splice(i,1);}
     obstacles=obstacles.filter(o=>{if(o.z>lim+6){world.remove(o.m);return false;}return true;});
     coinsL=coinsL.filter(c=>{if(c.z>lim){world.remove(c.m);return false;}return true;});
+    magnets=magnets.filter(m=>{if(m.z>lim){world.remove(m.m);return false;}return true;});
     bridges=bridges.filter(b=>{if(b.z1>lim){world.remove(b.m);return false;}return true;});
     ramps=ramps.filter(b=>{if(b.z1>lim){world.remove(b.m);return false;}return true;});
     updateHUD();
   }
-  // animazioni monete
+  // animazioni monete e magneti
   for(const c of coinsL){ if(c.alive) c.m.rotation.y=time*4+c.z; }
+  for(const m of magnets){ if(m.alive){ m.m.rotation.y=time*3; m.m.position.y=1.1+Math.sin(time*5+m.z)*.15; } }
   // veicolo
   animateHero(dt);
   // ambiente
@@ -912,29 +1099,35 @@ function animateHero(dt){
   }
   const spinSpd = state==='menu' ? 12 : speed;
   for(const w of wheels) w.g.rotation.x -= (spinSpd/w.r)*dt;
-  const tgt=(a,b,k=22)=>a+(b-a)*Math.min(1,dt*k);
-  for(const fw of frontWheels) fw.rotation.y = tgt(fw.rotation.y, Math.max(-.35,Math.min(.35,-dx*.24)), 24);
+  const tgt=(a,b,k=24)=>a+(b-a)*Math.min(1,dt*k);
+  // Sterzata ruote anteriori molto visibile
+  for(const fw of frontWheels) fw.rotation.y = tgt(fw.rotation.y, Math.max(-.48,Math.min(.48,-dx*.32)), 26);
 
-  // inclinazione dinamica al cambio corsia (imbardata + rollio sospensioni)
-  hero.rotation.y = -dx*.14;
-  const targetRoll = Math.max(-.28,Math.min(.28,dx*.17));
-  rig.rotation.z = tgt(rig.rotation.z, targetRoll, 20);
+  // Inclinazione dinamica con rollio e ritorno elastico sulle sospensioni
+  hero.rotation.y = -dx*.16;
+  const targetRoll = Math.max(-.36,Math.min(.36,dx*.22)) + (P.rollAngle || 0);
+  rig.rotation.z = tgt(rig.rotation.z, targetRoll, P.spinT>0?35:18);
 
-  // beccheggio acrobatico in salto e assetto ribassato idraulico
+  // Beccheggio acrobatico in salto e assetto ribassato idraulico
   let pitch=0, ry=0, sx=1, sy=1, sz=1;
   if(!P.grounded){
-    pitch = Math.max(-.28, Math.min(.44, P.vy*.024));
+    pitch = Math.max(-.32, Math.min(.52, P.vy*.028));
   } else if(P.sliding){
-    ry=-.22; sx=1.1; sy=.66; sz=1.06; pitch=-.05;
+    ry=-.24; sx=1.12; sy=.62; sz=1.08; pitch=-.06;
   } else {
     ry = Math.sin(time*34)*.015;
   }
+
+  // Ritorno elastico squash atterraggio
+  if(P.squash<1) P.squash=Math.min(1,P.squash+dt*2.8);
+  sy *= P.squash; sx *= (2-P.squash)*0.5 + 0.5;
+
   rig.rotation.x = tgt(rig.rotation.x, pitch, 20);
-  rig.position.y = tgt(rig.position.y, ry, 25);
-  rig.scale.set(tgt(rig.scale.x,sx,25), tgt(rig.scale.y,sy,25), tgt(rig.scale.z,sz,25));
+  rig.position.y = tgt(rig.position.y, ry, 24);
+  rig.scale.set(tgt(rig.scale.x,sx,24), tgt(rig.scale.y,sy,24), tgt(rig.scale.z,sz,24));
 
   // fiamme scarichi turbo azzurre
-  const flk=.82+Math.sin(time*54)*.25, boost=(!P.grounded?1.75:1)*(1+Math.max(0,speed-BASE_SPD)*.025);
+  const flk=.82+Math.sin(time*54)*.25, boost=(!P.grounded?1.85:1)*(1+Math.max(0,speed-BASE_SPD)*.025);
   noz.forEach((n,i)=>{ n.scale.y=(i%2===0?.48:.32)*boost*flk; });
 
   // lampeggiante polizia
@@ -952,24 +1145,33 @@ function animateHero(dt){
 
   if(shield.visible){const f=1+Math.sin(time*18)*.05; shield.scale.set(f,f,f); shield.children[0].material.opacity=shieldT<.8?(Math.sin(time*40)>0?.6:.15):.55;}
 }
-let camY=4.8, camSlide=0;
+let camX=0, camY=4.2, camSlide=0;
 function updateCamera(dt){
   const sp=Math.min(1,Math.max(0,(speed-BASE_SPD)/(MAX_SPD-BASE_SPD)));
   const aspect=camera.aspect;
-  const hf=(52+sp*16)*Math.PI/180;
+  // FOV dinamico
+  const hf=(55+sp*18)*Math.PI/180;
   let vf=2*Math.atan(Math.tan(hf/2)/aspect)*180/Math.PI;
-  vf=Math.max(60,Math.min(108,vf)); if(Math.abs(camera.fov-vf)>.01){camera.fov+=(vf-camera.fov)*Math.min(1,dt*5); camera.updateProjectionMatrix();}
+  vf=Math.max(62,Math.min(110,vf)); if(Math.abs(camera.fov-vf)>.01){camera.fov+=(vf-camera.fov)*Math.min(1,dt*5); camera.updateProjectionMatrix();}
   $('speedLines').style.opacity = state==='play' ? (.18 + sp*.68).toFixed(2) : 0;
   camSlide+=((P.sliding?1:0)-camSlide)*Math.min(1,dt*14);
-  let ty=5.3-camSlide*.9; if(aspect>1) ty-=1;
-  const follow=Math.max(0,P.y)*.35;
-  camY+=(ty+follow-camY)*Math.min(1,dt*7);
-  const back=aspect>1?8.5:9.6;
-  let cx=P.x*.6, cy=camY, cz=P.z+back;
+
+  // Telecamera leggermente più vicina, angolata e con ritardo elastico (spring follow)
+  let targetCamY=4.4-camSlide*.8; if(aspect>1) targetCamY-=0.7;
+  const follow=Math.max(0,P.y)*.32;
+  camY+=(targetCamY+follow-camY)*Math.min(1,dt*7.5);
+
+  // Spring follow orizzontale: segue dolcemente l'auto mostrando bene le fiancate
+  const targetCamX = P.x * 0.42;
+  camX += (targetCamX - camX) * Math.min(1, dt * 9);
+
+  const back=aspect>1?7.2:8.2;
+  let cx=camX, cy=camY, cz=P.z+back;
   if(state==='dying'&&dieKind==='fall'){cy=camY;}
   if(shakeT>0){shakeT-=dt;cx+=rnd(-.2,.2);cy+=rnd(-.2,.2);}
   camera.position.set(cx,cy,cz);
-  camera.lookAt(P.x*.5,1.4+Math.max(0,P.y)*.3,P.z-9);
+  // LookAt leggermente avanti per evidenziare cofano e ruote
+  camera.lookAt(P.x*0.75, 1.25+Math.max(0,P.y)*0.28, P.z-7.5);
 }
 
 /* ================= INPUT ================= */
