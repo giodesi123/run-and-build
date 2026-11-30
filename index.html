@@ -96,7 +96,7 @@ h2{margin:0 0 10px;font-size:34px;font-weight:900;letter-spacing:1px;text-transf
   <div id="dock" class="hidden">
     <button class="bb" id="b1"><span class="key">1</span><span class="ic">🌉</span><span class="nm">PONTE</span><span class="co">5 💰</span></button>
     <button class="bb" id="b2"><span class="key">2</span><span class="ic">🚀</span><span class="nm">RAMPA</span><span class="co">10 💰</span></button>
-    <button class="bb" id="b3"><span class="key">3</span><span class="ic">🛡️</span><span class="nm">SCUDO</span><span class="co">15 💰</span></button>
+    <button class="bb" id="b3"><span class="key">3</span><span class="ic">⚡</span><span class="nm">ARIETE</span><span class="co">15 💰</span></button>
   </div>
 
   <div id="menu" class="screen">
@@ -104,9 +104,9 @@ h2{margin:0 0 10px;font-size:34px;font-weight:900;letter-spacing:1px;text-transf
       <h1>Costruttore<span>in Corsa</span></h1>
       <p class="sub">Guida la tua auto acrobatica e costruisci la pista al volo!</p>
       <div class="legend">
-        <div><i class="c1">🌉</i><span><b>PONTE · 5💰</b>Raggio costruttore sui burroni</span></div>
-        <div><i class="c2">🚀</i><span><b>RAMPA · 10💰</b>Ti lancia sopra muri e vagoni</span></div>
-        <div><i class="c3">🛡️</i><span><b>SCUDO · 15💰</b>Sfonda casse e ostacoli per 2.5s</span></div>
+        <div><i class="c1">🌉</i><span><b>PONTE · 5💰</b>Passerella d'acciaio sui burroni</span></div>
+        <div><i class="c2">🚀</i><span><b>RAMPA · 10💰</b>Rampa stunt sopra i TIR</span></div>
+        <div><i class="c3">⚡</i><span><b>ARIETE · 15💰</b>Paraurti energetico contro barricate (2.5s)</span></div>
       </div>
       <button class="big" id="play">Gioca</button>
       <p class="hint">Swipe ← → corsia · ↑ salta · ↓ assetto basso<br>PC: frecce / WASD · tasti 1 2 3</p>
@@ -239,9 +239,21 @@ const wheels=[], frontWheels=[];
 });
 
 const shield = new THREE.Group();
-{ const s1=new THREE.Mesh(new THREE.SphereGeometry(1.55,24,16),new THREE.MeshBasicMaterial({color:0x5ff0ff,transparent:true,opacity:.28,depthWrite:false}));
-  const s2=new THREE.Mesh(new THREE.SphereGeometry(1.58,14,10),new THREE.MeshBasicMaterial({color:0xbffaff,wireframe:true,transparent:true,opacity:.5}));
-  shield.add(s1,s2); shield.scale.set(1.12,.82,1.35); shield.position.y=.72; shield.visible=false; hero.add(shield); }
+{ // Paraurti energetico frontale (Ariete) davanti al muso
+  const ramMat=new THREE.MeshBasicMaterial({color:0x38e4ff,transparent:true,opacity:.55,depthWrite:false});
+  const ramWire=new THREE.MeshBasicMaterial({color:0xd8fbff,wireframe:true,transparent:true,opacity:.8});
+  const ramCore=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.92});
+  // Lama frontale a V
+  const wingL=mesh(GEO.box,ramMat,1.05,.62,.16,false); wingL.position.set(-.48,0,.18); wingL.rotation.y=.38;
+  const wingR=mesh(GEO.box,ramMat,1.05,.62,.16,false); wingR.position.set(.48,0,.18); wingR.rotation.y=-.38;
+  const wireL=mesh(GEO.box,ramWire,1.08,.66,.19,false); wireL.position.copy(wingL.position); wireL.rotation.copy(wingL.rotation);
+  const wireR=mesh(GEO.box,ramWire,1.08,.66,.19,false); wireR.position.copy(wingR.position); wireR.rotation.copy(wingR.rotation);
+  // Punta centrale luminosa + barre di ancoraggio
+  const prow=mesh(GEO.box,ramCore,.24,.66,.26,false); prow.position.set(0,0,-.04); prow.rotation.y=Math.PI/4;
+  const barL=mesh(GEO.box,ramCore,.1,.12,.45,false); barL.position.set(-.45,-.08,.42);
+  const barR=mesh(GEO.box,ramCore,.1,.12,.45,false); barR.position.set(.45,-.08,.42);
+  shield.add(wingL,wingR,wireL,wireR,prow,barL,barR);
+  shield.position.set(0,.56,-1.65); shield.visible=false; hero.add(shield); }
 
 /* ================= AMBIENTE ================= */
 const buildings=[], clouds=[], streaks=[];
@@ -379,15 +391,22 @@ let chunks=[], obstacles=[], coinsL=[], bridges=[], ramps=[], genZ=0, evCount=0;
 const tileA=lam(0xf6f1e6), tileB=lam(0xdde8f6), skirtM=[0x6c8cff,0xff8fab,0x5fd6b0,0xffb54d].map(c=>lam(c));
 const coinM=new THREE.MeshLambertMaterial({color:0xffc400,emissive:0x9a6a00,flatShading:true});
 const coinG=new THREE.CylinderGeometry(.42,.42,.12,16); coinG.rotateX(Math.PI/2);
-const dangerM=new THREE.MeshBasicMaterial({color:0xff3b3b,transparent:true,opacity:.8});
+const hazardTex=(()=>{const c=document.createElement('canvas');c.width=64;c.height=64;const x=c.getContext('2d');
+  x.fillStyle='#ffd000';x.fillRect(0,0,64,64);x.fillStyle='#1a1d24';
+  for(let i=-64;i<128;i+=24){x.beginPath();x.moveTo(i,0);x.lineTo(i+12,0);x.lineTo(i-20,64);x.lineTo(i-32,64);x.fill();}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,1);t.colorSpace=THREE.SRGBColorSpace;return t;})();
+const dangerM=new THREE.MeshBasicMaterial({map:hazardTex});
 const wagonCols=[0xff5d5d,0x4aa8ff,0xffb020,0x45d19a,0xb47bff];
-const crateM=lam(0xd9913b), crateEdge=new THREE.LineBasicMaterial({color:0x6b3f10});
-const crystalM=new THREE.MeshPhongMaterial({color:0x6fe8ff,emissive:0x1aa6c9,transparent:true,opacity:.62,shininess:90,flatShading:true});
-const woodTex=(()=>{const c=document.createElement('canvas');c.width=64;c.height=64;const x=c.getContext('2d');x.fillStyle='#c98a4b';x.fillRect(0,0,64,64);x.fillStyle='#8a5526';x.fillRect(0,0,64,5);x.fillStyle='#e0a868';x.fillRect(0,8,64,10);
- const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;return t;})();
-const bridgeM=new THREE.MeshLambertMaterial({map:woodTex});
-const railM=new THREE.MeshBasicMaterial({color:0x5ff6ff});
-const rampM=lam(0xff8a3d,{emissive:0x3a1500});
+const steelTex=(()=>{const c=document.createElement('canvas');c.width=64;c.height=64;const x=c.getContext('2d');
+  x.fillStyle='#7c8594';x.fillRect(0,0,64,64);x.fillStyle='#5f6775';x.fillRect(0,0,64,5);x.fillRect(0,32,64,3);
+  x.fillStyle='#9aa3b2';x.fillRect(4,10,56,16);x.fillRect(4,40,56,16);
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;return t;})();
+const bridgeM=new THREE.MeshLambertMaterial({map:steelTex});
+const railM=new THREE.MeshBasicMaterial({color:0xffd400});
+const rampM=lam(0xff6b00,{emissive:0x4a1800});
+const njRed=lam(0xe62e2e), njWhite=lam(0xf7f7f7), coneOrg=lam(0xff5e00), signGrn=lam(0x0f8a43), poleGray=lam(0x7c8696);
+const barrelOrg=lam(0xff5a1f), tireBlk=lam(0x181b22), tireRim=lam(0x525b6b), truckCabM=lam(0xf2f4f8), truckGlassM=lam(0x203a66);
+const coneGeo=new THREE.CylinderGeometry(.05,.22,.78,10), torusGeo=new THREE.TorusGeometry(.32,.14,8,14);
 
 function clearWorld(){
   for(const c of [...world.children]) world.remove(c);
@@ -405,10 +424,15 @@ function addChunk(len,ground){
       const sk=mesh(GEO.box,skirtM[Math.floor(-zTop/120)%4],LW-.12,1.2,len*.98,false); sk.castShadow=false; sk.position.set(laneX(l),-2.2,(zTop+zBot)/2); world.add(sk); ch.objs.push(sk);
     }
   }
-  // strisce di pericolo sul bordo del burrone
+  // strisce di pericolo giallo-nere + labbro ponte levatoio aperto sui bordi del burrone
   const prev=chunks[chunks.length-1];
-  for(let l=0;l<3;l++) if(prev&&prev.ground[l]&&!ground[l]){
-    const d=mesh(GEO.box,dangerM,LW-.4,.03,.7,false); d.position.set(laneX(l),.03,zTop+.5); world.add(d); prev.objs.push(d);
+  for(let l=0;l<3;l++){
+    if(prev&&prev.ground[l]&&!ground[l]){
+      const d=mesh(GEO.box,dangerM,LW-.2,.06,.85,false); d.position.set(laneX(l),.04,zTop+.48); world.add(d); prev.objs.push(d);
+      const lip=mesh(GEO.box,lam(0x5d6675),LW-.25,.16,1.1,false); lip.position.set(laneX(l),.2,zTop-.35); lip.rotation.x=.42; world.add(lip); prev.objs.push(lip);
+    } else if(prev&&!prev.ground[l]&&ground[l]){
+      const d=mesh(GEO.box,dangerM,LW-.2,.06,.85,false); d.position.set(laneX(l),.04,zTop-.48); world.add(d); ch.objs.push(d);
+    }
   }
   chunks.push(ch); genZ=zBot; return ch;
 }
@@ -421,26 +445,73 @@ const OB={low:{y0:0,y1:.9,d:.8},high:{y0:1.2,y1:2.6,d:.8},wall:{y0:0,y1:3.2,d:6}
 function addObs(type,lane,z){
   const g=new THREE.Group(), o=OB[type];
   if(type==='low'){
-    g.add(mesh(GEO.box,lam(0xff4d4d),2.1,.9,.7)); g.children[0].position.y=.45;
-    const s=mesh(GEO.box,lam(0xffffff),2.12,.22,.72); s.position.y=.55; g.add(s);
-  }else if(type==='high'){
-    const b=mesh(GEO.box,lam(0xffc400),2.2,1.4,.7); b.position.y=1.9; g.add(b);
-    const s=mesh(GEO.box,lam(0x222222),2.22,.25,.72); s.position.y=1.9; g.add(s);
-    [-1,1].forEach(x=>{const p=mesh(GEO.box,lam(0x444b5e),.2,2.6,.3); p.position.set(x*1.05,1.3,0); g.add(p);});
-  }else if(type==='wall'){
-    const col=pick(wagonCols), b=mesh(GEO.box,lam(col),2.1,3.2,6); b.position.y=1.6; g.add(b);
-    const s=mesh(GEO.box,lam(0xffffff,{transparent:true,opacity:.6}),2.14,.8,5.2); s.position.y=2.3; g.add(s);
-    const r=mesh(GEO.box,lam(0x2a2f45),2.16,.3,6.1); r.position.y=.35; g.add(r);
-    const w=mesh(GEO.box,new THREE.MeshBasicMaterial({color:0xffe08a}),.1,.45,.45,false);
-    for(let k=0;k<3;k++){const q=w.clone(); q.position.set(1.07,2.3,-1.8+k*1.8); g.add(q);}
-  }else if(Math.random()<.5){ // casse
-    for(let x=0;x<2;x++)for(let y=0;y<2;y++){const c=mesh(GEO.box,crateM,1.0,1.0,1.1); c.position.set(-.52+x*1.04,.5+y*1.04,0);
-      const e=new THREE.LineSegments(new THREE.EdgesGeometry(GEO.box),crateEdge); c.add(e); g.add(c);}
-    g.userData.col=0xd9913b;
-  }else{ // cristallo
-    const c=mesh(GEO.box,crystalM,2.1,2.4,.9,false); c.position.y=1.2; g.add(c);
-    const k=mesh(GEO.box,new THREE.MeshBasicMaterial({color:0xc8fbff,wireframe:true}),2.12,2.42,.92,false); k.position.y=1.2; g.add(k);
-    g.userData.col=0x6fe8ff;
+    if(Math.random()<.55){ // Barriera stradale New Jersey bianco-rossa
+      const base=mesh(GEO.box,njWhite,2.1,.28,.72); base.position.y=.14; g.add(base);
+      const mid=mesh(GEO.box,njRed,2.06,.34,.52); mid.position.y=.45; g.add(mid);
+      const top=mesh(GEO.box,njWhite,2.02,.28,.34); top.position.y=.76; g.add(top);
+      [-.72,0,.72].forEach(x=>{
+        const st=mesh(GEO.box,njWhite,.28,.36,.54,false); st.position.set(x,.45,0); g.add(st);
+        const r2=mesh(GEO.box,njRed,.28,.3,.36,false); r2.position.set(x+.24,.76,0); if(Math.abs(x+.24)<.9) g.add(r2);
+      });
+      [-.8,.8].forEach(x=>{const l=mesh(GEO.box,new THREE.MeshBasicMaterial({color:0xffb800}),.14,.1,.14,false); l.position.set(x,.94,0); g.add(l);});
+      g.userData.col=0xe62e2e;
+    }else{ // Fila di coni stradali arancioni
+      [-.78,-.26,.26,.78].forEach(x=>{
+        const b=mesh(GEO.box,tireBlk,.46,.07,.46); b.position.set(x,.035,0); g.add(b);
+        const c=mesh(coneGeo,coneOrg,1,1,1); c.position.set(x,.45,0); g.add(c);
+        const band=mesh(GEO.cyl,njWhite,.145,.16,.145,false); band.position.set(x,.46,0); g.add(band);
+      });
+      g.userData.col=0xff5e00;
+    }
+  }else if(type==='high'){ // Portale / Cartello autostradale verde sospeso
+    [-1.08,1.08].forEach(x=>{
+      const p=mesh(GEO.box,poleGray,.16,2.8,.22); p.position.set(x,1.4,0); g.add(p);
+      const ft=mesh(GEO.box,tireBlk,.32,.14,.36,false); ft.position.set(x,.07,0); g.add(ft);
+    });
+    const beam=mesh(GEO.box,poleGray,2.3,.14,.18,false); beam.position.set(0,2.72,0); g.add(beam);
+    const frame=mesh(GEO.box,njWhite,2.18,1.38,.22); frame.position.set(0,1.94,0); g.add(frame);
+    const board=mesh(GEO.box,signGrn,2.04,1.24,.25); board.position.set(0,1.94,0); g.add(board);
+    // scritte e frecce stilizzate sul cartello verde
+    const ln1=mesh(GEO.box,njWhite,1.3,.12,.27,false); ln1.position.set(0,2.24,0); g.add(ln1);
+    const ln2=mesh(GEO.box,njWhite,.9,.1,.27,false); ln2.position.set(0,1.98,0); g.add(ln2);
+    [-.45,.45].forEach(x=>{
+      const ar=mesh(GEO.box,njWhite,.12,.32,.27,false); ar.position.set(x,1.62,0); g.add(ar);
+      const hd=mesh(GEO.box,njWhite,.24,.12,.27,false); hd.position.set(x,1.5,0); g.add(hd);
+    });
+    g.userData.col=0x0f8a43;
+  }else if(type==='wall'){ // TIR / Autoarticolato con motrice e rimorchio colorato
+    const col=pick(wagonCols);
+    // Rimorchio posteriore colorato
+    const tr=mesh(GEO.box,lam(col),2.06,2.75,4.1); tr.position.set(0,1.82,-.92); g.add(tr);
+    const trStripe=mesh(GEO.box,njWhite,2.1,.28,3.95,false); trStripe.position.set(0,1.65,-.92); g.add(trStripe);
+    const trRoof=mesh(GEO.box,njWhite,1.96,.12,4.0,false); trRoof.position.set(0,3.22,-.92); g.add(trRoof);
+    const chas=mesh(GEO.box,tireBlk,1.92,.36,5.8); chas.position.set(0,.44,0); g.add(chas);
+    // Motrice frontale (verso il giocatore +Z)
+    const cab=mesh(GEO.box,truckCabM,1.96,2.1,1.65); cab.position.set(0,1.48,2.05); g.add(cab);
+    const hood=mesh(GEO.box,lam(col),1.98,.95,.65); hood.position.set(0,.94,2.65); g.add(hood);
+    const ws=mesh(GEO.box,truckGlassM,1.78,.72,.14,false); ws.position.set(0,1.92,2.86); g.add(ws);
+    const grille=mesh(GEO.box,poleGray,1.1,.52,.1,false); grille.position.set(0,.88,2.98); g.add(grille);
+    [-.68,.68].forEach(x=>{
+      const hl=mesh(GEO.box,new THREE.MeshBasicMaterial({color:0xfff2a8}),.32,.2,.1,false); hl.position.set(x,.72,2.98); g.add(hl);
+    });
+    // 6 ruote del TIR
+    [-2.1,-1.1,2.0].forEach(wz=>[-.98,.98].forEach(wx=>{
+      const w=mesh(GEO.cyl,tireBlk,.42,.24,.42); w.rotation.z=Math.PI/2; w.position.set(wx,.42,wz); g.add(w);
+    }));
+    g.userData.col=col;
+  }else{ // Barricata di pneumatici neri impilati e barili stradali
+    // 2 barili stradali arancioni con fasce bianche ai lati
+    [-.68,.68].forEach(x=>{
+      const b=mesh(GEO.cyl,barrelOrg,.36,1.15,.36); b.position.set(x,.58,0); g.add(b);
+      const s1=mesh(GEO.cyl,njWhite,.375,.16,.375,false); s1.position.set(x,.82,0); g.add(s1);
+      const s2=mesh(GEO.cyl,njWhite,.375,.16,.375,false); s2.position.set(x,.38,0); g.add(s2);
+    });
+    // Pile di pneumatici neri impilati al centro e sopra
+    [[0,.15,0],[0,.45,.04],[0,.75,-.02],[-.45,1.3,0],[.45,1.3,0],[0,1.62,0],[0,1.92,0]].forEach(([x,y,pz])=>{
+      const t=mesh(torusGeo,tireBlk,1,1,1); t.rotation.x=Math.PI/2; t.position.set(x,y,pz); g.add(t);
+      const hub=mesh(GEO.cyl,tireRim,.16,.12,.16,false); hub.position.set(x,y,pz); g.add(hub);
+    });
+    g.userData.col=0xff5a1f;
   }
   g.position.set(laneX(lane),0,z); world.add(g);
   obstacles.push({type,lane,x:laneX(lane),z,d:o.d,y0:o.y0,y1:o.y1,m:g,alive:true,col:g.userData.col||0xffc400});
@@ -516,9 +587,9 @@ function build(kind){
   const x=P.x, lx=laneX(P.lane);
   if(kind==='bridge'){
     const z0=P.z+1.0, z1=z0-38, g=new THREE.Group();
-    const deck=mesh(GEO.box,bridgeM,1.9,.25,38); deck.position.y=-.125; deck.material=bridgeM.clone(); deck.material.map=woodTex.clone(); deck.material.map.needsUpdate=true; deck.material.map.repeat.set(1,38/1.6);
+    const deck=mesh(GEO.box,bridgeM,1.95,.25,38); deck.position.y=-.125; deck.material=bridgeM.clone(); deck.material.map=steelTex.clone(); deck.material.map.needsUpdate=true; deck.material.map.repeat.set(1,38/2.2);
     g.add(deck);
-    [-.98,.98].forEach(s=>{const r=mesh(GEO.box,railM,.1,.14,38,false); r.position.set(s,.05,0); g.add(r);});
+    [-.98,.98].forEach(s=>{const r=mesh(GEO.box,railM,.14,.14,38,false); r.position.set(s,.06,0); g.add(r);});
     g.position.set(lx,.02,(z0+z1)/2); world.add(g); addPop(g,.45);
     bridges.push({lane:P.lane,z0,z1,m:g});
     for(let i=0;i<5;i++)burst(lx+rnd(-.8,.8),.3,z0-2-i*3,0xffd24a,8,4,6,.18,.9);
@@ -528,13 +599,17 @@ function build(kind){
     const geo=new THREE.ExtrudeGeometry(sh,{depth:2.1,bevelEnabled:false}); geo.translate(0,0,-1.05);
     const m=mesh(geo,rampM,1,1,1); m.rotation.y=Math.PI/2;
     const g=new THREE.Group(); g.add(m);
-    for(let k=0;k<3;k++){const c=mesh(GEO.box,new THREE.MeshBasicMaterial({color:0xfff2a8}),1.4,.05,.35,false); c.position.set(0,3*(1.5+k*2.2)/8+.03,-(1.5+k*2.2)); c.rotation.x=Math.atan(3/8); g.add(c);}
+    // Bordi laterali pista stunt arancioni/gialli + frecce boost
+    [-1.02,1.02].forEach(s=>{
+      const lip=mesh(GEO.box,railM,.12,.16,8.55,false); lip.position.set(s,1.56,-4); lip.rotation.x=Math.atan(3/8); g.add(lip);
+    });
+    for(let k=0;k<3;k++){const c=mesh(GEO.box,new THREE.MeshBasicMaterial({color:0xfff2a8}),1.45,.05,.38,false); c.position.set(0,3*(1.5+k*2.2)/8+.03,-(1.5+k*2.2)); c.rotation.x=Math.atan(3/8); g.add(c);}
     g.position.set(lx,0,z0); world.add(g); addPop(g,.45);
     ramps.push({lane:P.lane,z0,z1:z0-8,m:g});
     for(let i=0;i<4;i++)burst(lx+rnd(-.8,.8),.5+i*.6,z0-2-i*2,0xffc24a,8,4,6,.18,.9);
     fireBeam(0xffb830,10); addRing(lx,.1,z0-4,0xff9d3a); sfx('ramp'); say('RAMPA!','#ffb27a');
   }else{
-    shieldT=SHIELD_T; shield.visible=true; sfx('shield'); say('SCUDO ARIETE!','#7ff3ff'); addRing(x,.1,P.z,0x5ff0ff);
+    shieldT=SHIELD_T; shield.visible=true; sfx('shield'); say('ARIETE!','#7ff3ff'); addRing(x,.1,P.z,0x5ff0ff);
   }
 }
 
@@ -702,7 +777,7 @@ function animateHero(dt){
   if(emitFlashT>0){ emitFlashT-=dt; emitter.scale.set(.22,.15,.28); emitM.color.setHex(0xffffff); }
   else { emitter.scale.set(.14,.09,.18); emitM.color.setHex(0x5ff0ff); }
 
-  if(shield.visible){const f=1+Math.sin(time*12)*.04; shield.scale.set(1.12*f,.82*f,1.35*f); shield.rotation.y+=dt*3; shield.children[0].material.opacity=shieldT<.8?(Math.sin(time*40)>0?.35:.1):.28;}
+  if(shield.visible){const f=1+Math.sin(time*18)*.05; shield.scale.set(f,f,f); shield.children[0].material.opacity=shieldT<.8?(Math.sin(time*40)>0?.6:.15):.55;}
 }
 let camY=4.8, camSlide=0;
 function updateCamera(dt){
